@@ -52,7 +52,8 @@ data: [DONE]
 | Status | When |
 | --- | --- |
 | 400 | Invalid body (see rules above) |
-| 401 | Missing, invalid, expired, or anonymous token |
+| 401 | Missing, invalid or expired token |
+| 403 | Guest token while `GUEST_DAILY_LIMIT=0` (guest demo turned off) |
 | 403 | Request from an origin not in `ALLOWED_ORIGINS` |
 | 429 | Per-IP rate limit, the user's or the app's daily quota, or the provider's rate limit |
 | 502 | Provider error |

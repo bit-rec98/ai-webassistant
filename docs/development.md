@@ -51,9 +51,9 @@ and the streaming protocol.
 - **API**: streaming relay, system prompt injection, payload validation, error-status mapping, CORS allow/deny
   and preflight.
 - **Auth**: real ES256 tokens are signed in the test and verified against a local JWKS server. Forged, expired,
-  foreign-issuer, anonymous, `anon`-role and `alg: none` tokens are rejected; the legacy HS256 path is covered;
-  the API fails closed when unconfigured.
-- **Quotas**: per-user and global limits; correct RPC headers for new and legacy Supabase keys; 429 end to end.
+  foreign-issuer, `anon`-role and `alg: none` tokens are rejected; anonymous sign-ins are marked as guests; the
+  legacy HS256 path is covered; the API fails closed when unconfigured.
+- **Quotas**: per-user, guest and global limits; guests turned off with `GUEST_DAILY_LIMIT=0`; correct RPC headers for new and legacy Supabase keys; 429 end to end.
 - **LLM fallback**: retry on 503, skip on 429, no retry on 400, fallback order.
 - **Config and origins**: provider presets, origin normalization, wildcard scoping, over-broad wildcard detection,
   bounded logging.
@@ -62,7 +62,7 @@ Fakes are injected through `createApp(config, { fetchImpl, verifyToken, quotaSto
 so tests exercise the real HTTP stack on an ephemeral port.
 
 **Database** (`src/backend/supabase/tests/run.sh`, needs the PostgreSQL server binaries): Row Level Security,
-grants, limits and triggers of the migrations, as two users and as `anon`. See [security](security.md#database-tests).
+grants, limits, triggers and the guest clean-up of the migrations, as two users, guests and `anon`. See [security](security.md#database-tests).
 
 **Frontend**: chat streaming state, saved conversations, error handling, quota display, route guards, and Markdown rendering
 including injection attempts.
