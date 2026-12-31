@@ -5,7 +5,12 @@ create role authenticated nologin;
 create role service_role nologin bypassrls;
 
 create schema auth;
-create table auth.users (id uuid primary key);
+-- Only the columns the migrations use. is_anonymous marks Supabase anonymous sign-ins (guests).
+create table auth.users (
+  id           uuid        primary key,
+  is_anonymous boolean     not null default false,
+  created_at   timestamptz not null default now()
+);
 -- Supabase's auth.uid() reads the signed-in user from the request's JWT; tests set it directly.
 create function auth.uid() returns uuid language sql stable as
   $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -19,6 +24,6 @@ alter default privileges in schema public grant all on tables to anon, authentic
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 
-insert into auth.users values
+insert into auth.users (id) values
   ('11111111-1111-1111-1111-111111111111'),
   ('22222222-2222-2222-2222-222222222222');
