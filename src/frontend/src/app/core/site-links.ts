@@ -5,7 +5,7 @@ export interface SiteLink {
   description: string;
 }
 
-const REPOSITORY = 'https://github.com/bit-rec98/ai-local-assistant';
+const REPOSITORY = 'https://github.com/bit-rec98/ai-webassistant';
 
 export const SITE_LINKS = {
   repository: REPOSITORY,

@@ -13,7 +13,7 @@ describe('AboutComponent', () => {
     const external = Array.from(el.querySelectorAll<HTMLAnchorElement>('.docs a'));
     expect(external.length).toBe(5);
     for (const a of external) {
-      expect(a.href).toMatch(/^https:\/\/github\.com\/bit-rec98\/ai-local-assistant/);
+      expect(a.href).toMatch(/^https:\/\/github\.com\/bit-rec98\/ai-webassistant/);
       expect(a.rel).toContain('noopener');
     }
   });
