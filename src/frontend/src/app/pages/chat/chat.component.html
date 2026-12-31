@@ -10,6 +10,13 @@
   />
 
 <section class="chat">
+  @if (auth.isGuest()) {
+    <p class="guest-notice" role="note">
+      You're trying the demo as a guest: a few messages a day, and your chats are deleted after 7 days.
+      <button type="button" class="link" (click)="auth.signOut('/register')">Create a free account</button>
+      to keep them.
+    </p>
+  }
   <div class="messages" #scroller aria-live="polite" (click)="onMessagesClick($event)">
     @if (loadingConversation()) {
       <p class="empty">Loading conversation…</p>

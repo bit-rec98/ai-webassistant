@@ -27,7 +27,7 @@ export class AboutComponent {
     },
     {
       title: 'Accounts and fair use',
-      text: 'Email or Google sign-in through Supabase Auth. Every request carries a verified token, and daily quotas per user and for the whole app keep the free LLM tier from being drained.',
+      text: 'Email or Google sign-in through Supabase Auth, or a one-click guest demo. Every request carries a verified token, and daily quotas per user, per guest and for the whole app keep the free LLM tier from being drained.',
     },
   ];
 

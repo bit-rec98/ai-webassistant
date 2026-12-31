@@ -2,10 +2,11 @@ import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth/auth.service';
+import { DemoButtonComponent } from '../../shared/demo-button.component';
 
 @Component({
     selector: 'app-login',
-    imports: [FormsModule, RouterLink],
+    imports: [FormsModule, RouterLink, DemoButtonComponent],
     changeDetection: ChangeDetectionStrategy.Eager,
     templateUrl: './login.component.html'
 })
