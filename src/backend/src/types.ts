@@ -26,6 +26,8 @@ export interface AuthConfig {
   /** Supabase secret key (sb_secret_...) or legacy service_role key. Server-side only. */
   supabaseSecretKey: string;
   dailyUserLimit: number;
+  /** Messages per day for guest (anonymous) sessions; 0 turns guest access off. */
+  dailyGuestLimit: number;
   dailyGlobalLimit: number;
 }
 
@@ -33,6 +35,8 @@ export interface AuthConfig {
 export interface AuthUser {
   id: string;
   email?: string;
+  /** A Supabase anonymous sign-in ("Try the demo"): no email, a smaller daily quota. */
+  guest: boolean;
 }
 
 export type QuotaResult =
@@ -40,8 +44,8 @@ export type QuotaResult =
   | { allowed: false; reason: 'user' | 'global' };
 
 export interface QuotaStore {
-  /** Atomically counts one chat request for today (UTC) if the user and global limits allow it. */
-  consume(userId: string): Promise<QuotaResult>;
+  /** Atomically counts one chat request for today (UTC) if the user's and the global limits allow it. */
+  consume(userId: string, userLimit: number): Promise<QuotaResult>;
 }
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;

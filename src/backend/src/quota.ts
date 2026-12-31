@@ -16,13 +16,13 @@ export function createSupabaseQuotaStore(config: AuthConfig, fetchImpl: FetchLik
   }
 
   return {
-    async consume(userId) {
+    async consume(userId, userLimit) {
       const res = await fetchImpl(`${config.supabaseUrl}/rest/v1/rpc/consume_chat_quota`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
           p_user_id: userId,
-          p_user_limit: config.dailyUserLimit,
+          p_user_limit: userLimit,
           p_global_limit: config.dailyGlobalLimit,
         }),
       });
@@ -36,11 +36,11 @@ export function createSupabaseQuotaStore(config: AuthConfig, fetchImpl: FetchLik
 }
 
 /** In-memory quotas for local development with AUTH_DISABLED=true. Resets on restart. */
-export function createMemoryQuotaStore(config: Pick<AuthConfig, 'dailyUserLimit' | 'dailyGlobalLimit'>): QuotaStore {
+export function createMemoryQuotaStore(config: Pick<AuthConfig, 'dailyGlobalLimit'>): QuotaStore {
   let day = '';
   const counts = new Map<string, number>();
   return {
-    async consume(userId) {
+    async consume(userId, userLimit) {
       const today = new Date().toISOString().slice(0, 10);
       if (today !== day) {
         day = today;
@@ -48,11 +48,11 @@ export function createMemoryQuotaStore(config: Pick<AuthConfig, 'dailyUserLimit'
       }
       const user = counts.get(userId) ?? 0;
       const global = counts.get('*') ?? 0;
-      if (user >= config.dailyUserLimit) return { allowed: false, reason: 'user' };
+      if (user >= userLimit) return { allowed: false, reason: 'user' };
       if (global >= config.dailyGlobalLimit) return { allowed: false, reason: 'global' };
       counts.set(userId, user + 1);
       counts.set('*', global + 1);
-      return { allowed: true, remaining: config.dailyUserLimit - user - 1 };
+      return { allowed: true, remaining: userLimit - user - 1 };
     },
   };
 }

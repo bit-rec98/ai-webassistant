@@ -23,5 +23,7 @@ services:
         sync: false # sb_secret_... (Project Settings -> API Keys)
       - key: DAILY_USER_LIMIT
         value: "50"
+      - key: GUEST_DAILY_LIMIT
+        value: "10"
       - key: DAILY_GLOBAL_LIMIT
         value: "500"

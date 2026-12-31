@@ -56,7 +56,7 @@ const quietLog = { warn() {} };
 /** Test auth: the token "good" belongs to a test user, anything else is rejected. */
 const testAuth = (limits = { dailyUserLimit: 50, dailyGlobalLimit: 500 }) => ({
   verifyToken: async (token: string): Promise<AuthUser> => {
-    if (token.startsWith('good')) return { id: token, email: 't@example.com' };
+    if (token.startsWith('good')) return { id: token, email: 't@example.com', guest: false };
     throw new AuthError('bad token');
   },
   quotaStore: createMemoryQuotaStore(limits),

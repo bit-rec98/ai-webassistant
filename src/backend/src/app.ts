@@ -18,7 +18,7 @@ interface AppOptions {
   quotaStore?: QuotaStore;
 }
 
-const DEV_USER: AuthUser = { id: '00000000-0000-0000-0000-000000000000', email: 'dev@localhost' };
+const DEV_USER: AuthUser = { id: '00000000-0000-0000-0000-000000000000', email: 'dev@localhost', guest: false };
 
 /** True when auth is enforced and has everything it needs. */
 export function authReady(config: AppConfig): boolean {
@@ -68,9 +68,9 @@ export function createApp(config: AppConfig, options: AppOptions = {}): Express 
       res.status(401).json({ error: 'Please sign in to chat.' });
       return;
     }
+    let user: AuthUser;
     try {
-      res.locals.user = await verifyToken(token);
-      next();
+      user = await verifyToken(token);
     } catch (err) {
       if (err instanceof AuthError) {
         res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
@@ -78,7 +78,14 @@ export function createApp(config: AppConfig, options: AppOptions = {}): Express 
         console.error('[auth]', (err as Error).message);
         res.status(503).json({ error: 'Could not verify your session. Please try again.' });
       }
+      return;
     }
+    if (user.guest && config.auth.dailyGuestLimit === 0) {
+      res.status(403).json({ error: 'The guest demo is turned off. Please create a free account to chat.' });
+      return;
+    }
+    res.locals.user = user;
+    next();
   };
 
   // Render, Railway etc. sit behind one proxy hop; needed for correct client IPs in rate limiting.
@@ -165,21 +172,24 @@ export function createApp(config: AppConfig, options: AppOptions = {}): Express 
 
     // Count the request against today's quotas only once it is valid.
     const user = res.locals.user as AuthUser;
+    const userLimit = user.guest ? config.auth.dailyGuestLimit : config.auth.dailyUserLimit;
     let quota;
     try {
-      quota = await quotaStore!.consume(user.id);
+      quota = await quotaStore!.consume(user.id, userLimit);
     } catch (err) {
       console.error('[quota]', (err as Error).message);
       res.status(503).json({ error: 'Could not check your usage limit. Please try again.' });
       return;
     }
     if (!quota.allowed) {
-      console.warn(`[quota] ${quota.reason} daily limit reached (user ${user.id})`);
+      console.warn(`[quota] ${quota.reason} daily limit reached (${user.guest ? 'guest' : 'user'} ${user.id})`);
       res.status(429).json({
         error:
-          quota.reason === 'user'
-            ? `You have reached today's limit of ${config.auth.dailyUserLimit} messages. It resets at 00:00 UTC.`
-            : 'The assistant has reached its daily limit. Please come back tomorrow.',
+          quota.reason === 'global'
+            ? 'The assistant has reached its daily limit. Please come back tomorrow.'
+            : user.guest
+              ? `The demo allows ${userLimit} messages a day. Create a free account for more, or come back after 00:00 UTC.`
+              : `You have reached today's limit of ${userLimit} messages. It resets at 00:00 UTC.`,
       });
       return;
     }
