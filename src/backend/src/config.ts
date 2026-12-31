@@ -56,9 +56,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       // SUPABASE_SERVICE_ROLE_KEY is the name Supabase's own docs use for the legacy key; accept both.
       supabaseSecretKey: (env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
       dailyUserLimit: Number(env.DAILY_USER_LIMIT) || 50,
+      // 0 is meaningful here (guests off), so only a missing or invalid value falls back to the default.
+      dailyGuestLimit: nonNegativeInt(env.GUEST_DAILY_LIMIT, 10),
       dailyGlobalLimit: Number(env.DAILY_GLOBAL_LIMIT) || 500,
     },
   };
+}
+
+function nonNegativeInt(value: string | undefined, fallback: number): number {
+  const n = Number(value);
+  return value !== undefined && value.trim() !== '' && Number.isInteger(n) && n >= 0 ? n : fallback;
 }
 
 /**

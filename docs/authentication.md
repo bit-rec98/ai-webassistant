@@ -19,6 +19,7 @@ passwords.
 | Sign in (email) | `signInWithPassword()`; unconfirmed emails are refused with a clear message |
 | Continue with Google | `signInWithOAuth({ provider: 'google' })` → Google consent → Supabase callback → back to `/chat` |
 | Forgot password | `resetPasswordForEmail()` → link to `/reset-password` → `updateUser({ password })` |
+| Try the demo (guest) | `signInAnonymously()` → a private guest session, no email or password → `/chat` |
 | Sign out | `signOut()` clears the session and returns to `/login` |
 
 `supabase-js` stores the session in `localStorage` and refreshes the access token automatically. Before every API
@@ -55,16 +56,37 @@ A token is accepted only if all of these hold:
 | `iss` = `https://<project-ref>.supabase.co/auth/v1` | Tokens from other Supabase projects |
 | `aud` = `authenticated`, `role` = `authenticated` | Public `anon` keys used as tokens |
 | Not expired | Stolen tokens after their (short) lifetime |
-| `is_anonymous` is not `true` | Anonymous sign-ins, if ever enabled in Supabase |
+
+`is_anonymous: true` marks a guest (see below). Guests pass verification like any user, but the API gives them
+their own quota, and refuses them with 403 when `GUEST_DAILY_LIMIT=0`.
 
 Auth **fails closed**: if `SUPABASE_URL` or `SUPABASE_SECRET_KEY` is missing, `/api/chat` answers 503 instead
 of running unprotected. The only way to skip auth is the explicit `AUTH_DISABLED=true`, meant for local development
 and announced with a warning in the logs.
 
+## Guest demo ("Try the demo")
+
+Visitors such as recruiters can try the app without creating an account. The **Try the demo** button on the home
+and sign-in pages starts a **Supabase anonymous sign-in**:
+
+- **Private**: every visitor gets their own anonymous user, so their history is empty and isolated by the same
+  Row Level Security as everyone else's. Nothing is shared, so there is no demo password to leak or change.
+- **Limited**: guests get `GUEST_DAILY_LIMIT` messages a day (default 10) instead of `DAILY_USER_LIMIT`. They also
+  count toward `DAILY_GLOBAL_LIMIT`, which caps the total even if someone creates many guests. Supabase also
+  rate-limits anonymous sign-ins per IP address (30 per hour by default; Authentication → Rate Limits).
+- **Temporary**: [`src/backend/supabase/migrations/20261231000000_guest_cleanup.sql`](../src/backend/supabase/migrations/20261231000000_guest_cleanup.sql) adds `delete_stale_guests()`, which pg_cron runs daily. It deletes guests older
+  than 7 days, and with them their conversations and messages. The function can't be called through the API.
+- **Clearly labelled**: the header shows "Guest (demo)", and the chat explains the limits and offers "Create a free
+  account", which signs the guest out and opens the registration page. Guest chats are not carried over to the
+  new account.
+- **Switchable**: turn guests off in Supabase (Authentication → Sign In / Providers → **Allow anonymous sign-ins**)
+  and/or set `GUEST_DAILY_LIMIT=0` on the backend.
+
 ## Daily quotas
 
-Limits are set by `DAILY_USER_LIMIT` (default 50 messages per user per day) and `DAILY_GLOBAL_LIMIT` (default 500
-per day for the whole app, kept below the LLM's free-tier daily quota). Days reset at 00:00 UTC.
+Limits are set by `DAILY_USER_LIMIT` (default 50 messages per user per day), `GUEST_DAILY_LIMIT` (default 10 per
+guest per day) and `DAILY_GLOBAL_LIMIT` (default 500 per day for the whole app, kept below the LLM's free-tier
+daily quota). Days reset at 00:00 UTC.
 
 ### Storage
 

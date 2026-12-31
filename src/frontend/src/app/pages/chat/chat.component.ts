@@ -6,6 +6,7 @@ import { MarkdownPipe } from './markdown.pipe';
 import { ChatSidebarComponent, type RenameRequest } from './chat-sidebar.component';
 import { ChatMessage, ChatService, SessionExpiredError } from '../../core/services/chat/chat.service';
 import { ChatHistoryService } from '../../core/services/history/chat-history.service';
+import { AuthService } from '../../core/services/auth/auth.service';
 
 /** Query parameter holding the open conversation: /chat?c=<id>. */
 const CONVERSATION_PARAM = 'c';
@@ -22,6 +23,7 @@ export class ChatComponent implements OnDestroy {
 
   private readonly chat = inject(ChatService);
   protected readonly history = inject(ChatHistoryService);
+  protected readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 

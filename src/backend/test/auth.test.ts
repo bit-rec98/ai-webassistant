@@ -41,7 +41,7 @@ function token(
 ) {
   return new SignJWT({ role: 'authenticated', email: 'a@example.com', ...claims })
     .setProtectedHeader({ alg: 'ES256', kid: 'test-key' })
-    .setSubject('11111111-1111-1111-1111-111111111111')
+    .setSubject(String(claims.sub ?? '11111111-1111-1111-1111-111111111111'))
     .setIssuer(issuer)
     .setAudience('authenticated')
     .setIssuedAt()
@@ -54,6 +54,7 @@ const authConfig = () => ({
   supabaseUrl,
   supabaseSecretKey: 'sb_secret_test',
   dailyUserLimit: 50,
+  dailyGuestLimit: 10,
   dailyGlobalLimit: 500,
 });
 
@@ -71,15 +72,22 @@ test('accepts a valid Supabase token signed with the project key', async () => {
   const user = await verify(await token());
   assert.equal(user.id, '11111111-1111-1111-1111-111111111111');
   assert.equal(user.email, 'a@example.com');
+  assert.equal(user.guest, false);
 });
 
-test('rejects forged, expired, foreign, anonymous and non-user tokens', async () => {
+test('marks anonymous sign-ins as guests', async () => {
+  const verify = createSupabaseVerifier(authConfig());
+  const user = await verify(await token({ is_anonymous: true }));
+  assert.equal(user.guest, true);
+  assert.equal(user.email, undefined, 'guests have no email');
+});
+
+test('rejects forged, expired, foreign and non-user tokens', async () => {
   const verify = createSupabaseVerifier(authConfig());
   const cases: [string, Promise<string>][] = [
     ['signed with another key', token({}, { key: otherPrivateKey })],
     ['expired', token({}, { expiresIn: '-1m' })],
     ['other project', token({}, { issuer: 'https://other.supabase.co/auth/v1' })],
-    ['anonymous user', token({ is_anonymous: true })],
     ['anon role', token({ role: 'anon' })],
   ];
   for (const [name, t] of cases) {
@@ -105,7 +113,7 @@ test('legacy HS256 tokens are checked with the Supabase Auth server', async () =
   };
   const verify = createSupabaseVerifier(authConfig(), fetchImpl);
 
-  assert.equal((await verify(valid)).id, 'u-1');
+  assert.deepEqual(await verify(valid), { id: 'u-1', email: 'b@example.com', guest: false });
   assert.equal(calls[0]?.url, `${supabaseUrl}/auth/v1/user`);
   assert.equal(calls[0]?.headers.apikey, 'sb_secret_test');
   await assert.rejects(verify(`${hsHeader}.e30.forged`), AuthError);
@@ -114,12 +122,12 @@ test('legacy HS256 tokens are checked with the Supabase Auth server', async () =
 // ---------- quotas ----------
 
 test('memory quota enforces per-user and global daily limits', async () => {
-  const q = createMemoryQuotaStore({ dailyUserLimit: 2, dailyGlobalLimit: 3 });
-  assert.deepEqual(await q.consume('a'), { allowed: true, remaining: 1 });
-  assert.deepEqual(await q.consume('a'), { allowed: true, remaining: 0 });
-  assert.deepEqual(await q.consume('a'), { allowed: false, reason: 'user' });
-  assert.deepEqual(await q.consume('b'), { allowed: true, remaining: 1 });
-  assert.deepEqual(await q.consume('c'), { allowed: false, reason: 'global' });
+  const q = createMemoryQuotaStore({ dailyGlobalLimit: 3 });
+  assert.deepEqual(await q.consume('a', 2), { allowed: true, remaining: 1 });
+  assert.deepEqual(await q.consume('a', 2), { allowed: true, remaining: 0 });
+  assert.deepEqual(await q.consume('a', 2), { allowed: false, reason: 'user' });
+  assert.deepEqual(await q.consume('b', 2), { allowed: true, remaining: 1 });
+  assert.deepEqual(await q.consume('c', 2), { allowed: false, reason: 'global' });
 });
 
 test('Supabase quota store calls the RPC with the right key headers', async () => {
@@ -129,14 +137,15 @@ test('Supabase quota store calls the RPC with the right key headers', async () =
     return Response.json({ allowed: true, remaining: 7 });
   };
 
-  const result = await createSupabaseQuotaStore(authConfig(), fetchImpl).consume('u-1');
+  const result = await createSupabaseQuotaStore(authConfig(), fetchImpl).consume('u-1', 50);
   assert.deepEqual(result, { allowed: true, remaining: 7 });
   assert.equal(seen[0]?.url, `${supabaseUrl}/rest/v1/rpc/consume_chat_quota`);
   assert.equal(seen[0]?.headers.apikey, 'sb_secret_test');
   assert.equal(seen[0]?.headers.Authorization, undefined, 'new secret keys must not be sent as Bearer');
   assert.deepEqual(seen[0]?.body, { p_user_id: 'u-1', p_user_limit: 50, p_global_limit: 500 });
 
-  await createSupabaseQuotaStore({ ...authConfig(), supabaseSecretKey: 'eyJlegacy' }, fetchImpl).consume('u-1');
+  await createSupabaseQuotaStore({ ...authConfig(), supabaseSecretKey: 'eyJlegacy' }, fetchImpl).consume('u-1', 10);
+  assert.equal((seen[1]?.body as { p_user_limit: number }).p_user_limit, 10, 'the limit passed in is used');
   assert.equal(seen[1]?.headers.Authorization, 'Bearer eyJlegacy');
 });
 
@@ -187,6 +196,45 @@ test('chat requires a valid token and enforces the daily quota', async () => {
     const limited = await chat(url, auth);
     assert.equal(limited.status, 429);
     assert.match(((await limited.json()) as { error: string }).error, /today's limit of 1/);
+  } finally {
+    server.close();
+  }
+});
+
+test('guests get their own, smaller daily quota', async () => {
+  const { server, url } = await startApp(
+    { SUPABASE_URL: supabaseUrl, SUPABASE_SECRET_KEY: 'sb_secret_test', DAILY_USER_LIMIT: '5', GUEST_DAILY_LIMIT: '1' },
+    { memoryQuota: true },
+  );
+  try {
+    const guest = { Authorization: `Bearer ${await token({ is_anonymous: true, sub: '33333333-3333-3333-3333-333333333333' })}` };
+    const ok = await chat(url, guest);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get('x-quota-remaining'), '0');
+    await ok.text();
+
+    const limited = await chat(url, guest);
+    assert.equal(limited.status, 429);
+    assert.match(((await limited.json()) as { error: string }).error, /demo allows 1 messages a day/);
+
+    // A regular user (different id) still has the full limit.
+    const user = await chat(url, { Authorization: `Bearer ${await token({ sub: '22222222-2222-2222-2222-222222222222' })}` });
+    assert.equal(user.headers.get('x-quota-remaining'), '4');
+    await user.text();
+  } finally {
+    server.close();
+  }
+});
+
+test('GUEST_DAILY_LIMIT=0 turns guest access off', async () => {
+  const { server, url } = await startApp(
+    { SUPABASE_URL: supabaseUrl, SUPABASE_SECRET_KEY: 'sb_secret_test', GUEST_DAILY_LIMIT: '0' },
+    { memoryQuota: true },
+  );
+  try {
+    const res = await chat(url, { Authorization: `Bearer ${await token({ is_anonymous: true })}` });
+    assert.equal(res.status, 403);
+    assert.equal((await chat(url, { Authorization: `Bearer ${await token()}` })).status, 200);
   } finally {
     server.close();
   }

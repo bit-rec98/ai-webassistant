@@ -73,6 +73,32 @@ insert into r select 'A deletes own conversation', pg_temp.try('authenticated', 
 insert into r select 'messages deleted with it',
   (select count(*)::text from messages where conversation_id = 'aaaaaaaa-0000-0000-0000-000000000001'), '0';
 
+-- Guests (anonymous users): isolated like anyone else, and removed by the clean-up after a week.
+insert into auth.users (id, is_anonymous, created_at) values
+  ('33333333-3333-3333-3333-333333333333', true, now() - interval '8 days'),   -- old guest
+  ('44444444-4444-4444-4444-444444444444', true, now() - interval '1 day'),    -- recent guest
+  ('55555555-5555-5555-5555-555555555555', false, now() - interval '90 days'); -- old regular user
+insert into r select 'guest creates conversation', pg_temp.try('authenticated', '33333333-3333-3333-3333-333333333333',
+  $$insert into conversations (id, title) values ('cccccccc-0000-0000-0000-000000000001', 'guest chat')$$), 'ok (1 rows)';
+insert into r select 'guest adds message', pg_temp.try('authenticated', '33333333-3333-3333-3333-333333333333',
+  $$insert into messages (conversation_id, role, content) values ('cccccccc-0000-0000-0000-000000000001', 'user', 'hi')$$), 'ok (1 rows)';
+insert into r select 'other guest reads it', pg_temp.try('authenticated', '44444444-4444-4444-4444-444444444444',
+  $$select * from conversations where id = 'cccccccc-0000-0000-0000-000000000001'$$), 'ok (0 rows)';
+insert into r select 'user calls guest clean-up', pg_temp.try('authenticated', :A,
+  $$select public.delete_stale_guests()$$), 'DENIED';
+insert into r select 'backend calls guest clean-up', pg_temp.try('service_role', null,
+  $$select public.delete_stale_guests()$$), 'DENIED';
+insert into r select 'clean-up refuses a tiny max_age', pg_temp.try('postgres', null,
+  $$select public.delete_stale_guests(interval '1 minute')$$), 'DENIED';
+insert into r select 'clean-up removes only old guests',
+  public.delete_stale_guests()::text, '1';
+insert into r select 'old guest gone, others kept',
+  (select string_agg(left(id::text, 1), ',' order by id) from auth.users
+   where id in ('33333333-3333-3333-3333-333333333333', '44444444-4444-4444-4444-444444444444', '55555555-5555-5555-5555-555555555555')),
+  '4,5';
+insert into r select 'old guest conversations deleted',
+  (select count(*)::text from conversations where id = 'cccccccc-0000-0000-0000-000000000001'), '0';
+
 select check_name, result,
   case when result like expected || '%' then 'PASS' else 'FAIL' end as verdict
 from r;

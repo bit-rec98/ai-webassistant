@@ -9,7 +9,9 @@ nothing relies on hiding how it works.
 | Threat | Mitigation |
 | --- | --- |
 | Anonymous scripts calling `/api/chat` | Every call needs a Supabase access token, verified by signature, issuer, audience, role and expiry |
-| Forged or foreign tokens | Signature checked against the project's public keys (JWKS); `alg: none`, other projects, `anon` role and anonymous users rejected (covered by tests) |
+| Forged or foreign tokens | Signature checked against the project's public keys (JWKS); `alg: none`, other projects and the `anon` role rejected (covered by tests) |
+| Guest demo used to drain the LLM quota | Guests get their own smaller limit (default 10 a day), the app-wide cap still applies, and Supabase rate-limits anonymous sign-ins per IP; guests can be turned off with `GUEST_DAILY_LIMIT=0` |
+| Shared demo credentials leaked or changed | There are none: every guest is a separate anonymous user, isolated by RLS, and deleted with their data after 7 days |
 | Mass account creation | Email confirmation required; Google accounts are pre-verified; Supabase rate-limits auth emails |
 | One account draining the LLM quota | Per-user daily limit (default 50), counted atomically in Postgres |
 | Many accounts draining the LLM quota | App-wide daily cap (default 500), below the provider's free daily quota |

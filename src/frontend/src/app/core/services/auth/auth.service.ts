@@ -15,6 +15,7 @@ function friendly(message: string): string {
   if (m.includes('provider is not enabled')) return 'This sign-in method is not enabled yet.';
   if (m.includes('rate limit') || m.includes('too many')) return 'Too many attempts. Please wait a few minutes and try again.';
   if (m.includes('password should be')) return message;
+  if (m.includes('anonymous sign-ins are disabled')) return 'The demo is not available right now. Please create a free account.';
   return message || 'Something went wrong. Please try again.';
 }
 
@@ -38,6 +39,8 @@ export class AuthService {
 
   readonly session = signal<Session | null>(null);
   readonly user = computed(() => this.session()?.user ?? null);
+  /** A "Try the demo" session: a Supabase anonymous user, with no email and a smaller daily quota. */
+  readonly isGuest = computed(() => this.user()?.is_anonymous === true);
 
   /** Resolves once the stored session (or one returned in the URL after a redirect) is loaded. */
   readonly ready: Promise<void>;
@@ -99,6 +102,17 @@ export class AuthService {
     return error ? { error: friendly(error.message) } : {};
   }
 
+  /**
+   * Starts a guest session (Supabase anonymous sign-in) for visitors who want to try the app
+   * without an account. Reuses the current guest session if there is one.
+   */
+  async signInAsGuest(): Promise<AuthResult> {
+    if (!this.client) return { error: 'Sign-in is not configured.' };
+    if (this.isGuest()) return {};
+    const { error } = await this.client.auth.signInAnonymously();
+    return error ? { error: friendly(error.message) } : {};
+  }
+
   async sendPasswordReset(email: string): Promise<AuthResult> {
     if (!this.client) return { error: 'Sign-in is not configured.' };
     const { error } = await this.client.auth.resetPasswordForEmail(email, {
@@ -113,10 +127,11 @@ export class AuthService {
     return error ? { error: friendly(error.message) } : {};
   }
 
-  async signOut(): Promise<void> {
+  /** Signs out, then goes to the sign-in page (or `to`, e.g. /register for a guest creating an account). */
+  async signOut(to: '/login' | '/register' = '/login'): Promise<void> {
     await this.client?.auth.signOut();
     this.session.set(null);
-    await this.router.navigate(['/login']);
+    await this.router.navigate([to]);
   }
 
   /** Called when the API rejects the session: sign out locally and ask the user to sign in again. */

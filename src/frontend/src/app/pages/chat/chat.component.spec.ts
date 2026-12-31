@@ -5,6 +5,7 @@ import { signal } from '@angular/core';
 import { ChatComponent } from './chat.component';
 import { ChatMessage, ChatService, SessionExpiredError } from '../../core/services/chat/chat.service';
 import { ChatHistoryService, ConversationSummary } from '../../core/services/history/chat-history.service';
+import { AuthService } from '../../core/services/auth/auth.service';
 
 /** In-memory stand-in for the Supabase-backed history. */
 class FakeHistory {
@@ -34,8 +35,10 @@ class FakeHistory {
 describe('ChatComponent', () => {
   let stream: Mock;
   let history: FakeHistory;
+  const auth = { isGuest: signal(false), signOut: vi.fn() };
 
   beforeEach(async () => {
+    auth.isGuest.set(false);
     stream = vi.fn().mockName('stream');
     history = new FakeHistory();
     await TestBed.configureTestingModule({
@@ -44,6 +47,7 @@ describe('ChatComponent', () => {
         provideRouter([{ path: 'chat', component: ChatComponent }]),
         { provide: ChatService, useValue: { stream } },
         { provide: ChatHistoryService, useValue: history },
+        { provide: AuthService, useValue: auth },
       ],
     }).compileComponents();
   });
@@ -150,5 +154,21 @@ describe('ChatComponent', () => {
 
     expect(component.error()).toContain('not found');
     expect(component.conversationId()).toBeNull();
+  });
+
+  it('tells guests about the demo limits and offers an account', async () => {
+    auth.isGuest.set(true);
+    const fixture = TestBed.createComponent(ChatComponent);
+    fixture.detectChanges();
+    const notice = (fixture.nativeElement as HTMLElement).querySelector('.guest-notice');
+    expect(notice?.textContent).toContain('deleted after 7 days');
+    (notice!.querySelector('button') as HTMLButtonElement).click();
+    expect(auth.signOut).toHaveBeenCalledWith('/register');
+  });
+
+  it('shows no guest notice to regular users', () => {
+    const fixture = TestBed.createComponent(ChatComponent);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.guest-notice')).toBeNull();
   });
 });

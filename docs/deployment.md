@@ -18,11 +18,16 @@ Set them up in this order: each step needs a URL or key from the previous one.
 2. **SQL Editor → New query**: paste each migration, in order, and **Run** it:
    - [`20261207000000_daily_chat_quota.sql`](../src/backend/supabase/migrations/20261207000000_daily_chat_quota.sql): daily quotas
    - [`20261211000000_chat_history.sql`](../src/backend/supabase/migrations/20261211000000_chat_history.sql): saved conversations
+   - [`20261231000000_guest_cleanup.sql`](../src/backend/supabase/migrations/20261231000000_guest_cleanup.sql): daily removal of week-old guests (enables pg_cron)
 
-   Both are safe to run again.
+   All are safe to run again.
 3. **Project Settings → API Keys**: note the project URL, the **publishable** key (frontend) and the **secret**
    key (backend only).
 4. **Authentication → Sign In / Providers → Email**: keep **Confirm email** on.
+5. **Authentication → Sign In / Providers**: turn on **Allow anonymous sign-ins**. This powers the "Try the demo"
+   button; leave it off if you don't want a guest demo.
+6. Optional: **Authentication → Rate Limits** controls how many anonymous sign-ins one IP address can make per
+   hour (default 30).
 
 ## 2. Backend on Render
 
@@ -99,6 +104,7 @@ Frontend variables are baked in at build time: after changing one, trigger a new
 | `SUPABASE_URL` | (none) | **Required.** `https://<project-ref>.supabase.co` |
 | `SUPABASE_SECRET_KEY` | (none) | **Required.** `sb_secret_…` (or legacy `service_role`) |
 | `DAILY_USER_LIMIT` | `50` | Messages per user per day (UTC) |
+| `GUEST_DAILY_LIMIT` | `10` | Messages per guest ("Try the demo") per day; `0` turns guests off |
 | `DAILY_GLOBAL_LIMIT` | `500` | Messages per day for the whole app |
 | `ALLOWED_ORIGINS` | `http://localhost:4200` | CORS allow-list, comma-separated; normalized; `*` wildcards per hostname label |
 | `RATE_LIMIT_PER_MINUTE` | `20` | Per-IP limit on `/api/chat` |

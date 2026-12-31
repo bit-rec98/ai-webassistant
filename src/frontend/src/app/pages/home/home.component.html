@@ -5,7 +5,8 @@
   @if (auth.user()) {
     <a routerLink="/chat">Continue chatting →</a>
   } @else {
-    <p>Sign in with Google or an email account to start chatting.</p>
+    <app-demo-button variant="primary" [compact]="true" />
+    <p>Or sign in with Google or an email account to keep your conversations.</p>
     <div class="actions">
       <a routerLink="/register" class="primary">Create a free account</a>
       <a routerLink="/login">Sign in</a>

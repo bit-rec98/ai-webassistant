@@ -15,10 +15,10 @@ export function bearerToken(header: string | undefined): string | null {
 
 function userFromClaims(payload: JWTPayload & { email?: unknown; role?: unknown; is_anonymous?: unknown }): AuthUser {
   if (!payload.sub) throw new AuthError('Token has no subject');
+  // Supabase gives anonymous (guest) users the 'authenticated' role too, flagged with is_anonymous.
   if (payload.role !== 'authenticated') throw new AuthError('Not a signed-in user');
-  // Anonymous sign-ins (if ever enabled in Supabase) must not unlock the chat.
-  if (payload.is_anonymous === true) throw new AuthError('Anonymous users are not allowed');
-  return { id: payload.sub, email: typeof payload.email === 'string' ? payload.email : undefined };
+  const guest = payload.is_anonymous === true;
+  return { id: payload.sub, email: !guest && typeof payload.email === 'string' ? payload.email : undefined, guest };
 }
 
 /**

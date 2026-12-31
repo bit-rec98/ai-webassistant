@@ -17,6 +17,8 @@ writes it. Built as a portfolio project to show an end-to-end, secure, free-to-h
   when a free-tier model is overloaded or out of quota.
 - **Sign-in with Supabase Auth**: email + password (with email confirmation) or Google; the API verifies JWTs
   locally against the project's public keys.
+- **One-click demo**: "Try the demo" starts a private guest session (Supabase anonymous sign-in) with its own
+  small daily quota. No shared credentials; guests and their chats are removed after a week.
 - **Built to stay public**: per-user and global daily quotas enforced atomically in Postgres, rate limiting, CORS
   allow-list, input limits, and auth that fails closed when misconfigured.
 - **Free to run**: Netlify (frontend), Render (API), Supabase (auth + database), Gemini free tier.
